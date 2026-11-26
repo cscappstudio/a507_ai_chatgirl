@@ -52,7 +52,7 @@ class SplashController extends BaseController {
     AppRouteObserver.logScreen('SplashScreen');
     FirebaseHelper.logEventName('splash', param: '');
     FirebaseHelper.logEventName('Splash', param: '');
-    EasyAds.instance.appLifecycleReactor?.setOnSplashScreen(true);
+    EasyAds.instance.setOnSplashScreen(true);
     AdsService.initOrganic();
     isSubsequentAppLaunch.value = AppUtil.getBool("isNoFirstOpenApp");
     _probeNetworkState();
@@ -328,11 +328,11 @@ class SplashController extends BaseController {
   }
 
   void routeToAppropriateScreen() {
-    EasyAds.instance.appLifecycleReactor?.setOnSplashScreen(false);
+    EasyAds.instance.setOnSplashScreen(false);
     final bool enableResumeAd = !AppSetting.isPremiumUser.value &&
         FirebaseRemoteConfigService.getBoolConfigByKey(
             FirebaseRemoteConfigService.resume_ad);
-    EasyAds.instance.appLifecycleReactor?.setAllowAppOpenAd(enableResumeAd);
+    EasyAds.instance.setAllowAppOpenAd(enableResumeAd);
     setupAppPreferencesAndData();
 
     if (isSubsequentAppLaunch.value) {

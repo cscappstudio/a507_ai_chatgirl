@@ -32,7 +32,7 @@ import 'utils/app_setting.dart';
 
 final navigatorKey = Get.key;
 
-const bool isProduction = false;
+const bool isProduction = true;
 
 String separateDataString = "o_____o";
 
@@ -170,7 +170,10 @@ bool _isNonFatalAppError(String errorString, [String? library]) {
       errorString.contains('_sizePlatformView') ||
       errorString.contains('TextureAndroidViewController') ||
       errorString.contains('RenderAndroidView') ||
-      errorString.contains('PlatformViewsController');
+      errorString.contains('PlatformViewsController') ||
+      errorString.contains('MobileAds') ||
+      errorString.contains('LoadAdError') ||
+      errorString.contains('firebase_remote_config');
 }
 
 Future<void> _initCrashlytics() async {
@@ -280,6 +283,8 @@ Future<void> _initializeAds() async {
     print('✅ All ads initialization completed successfully');
   } catch (e) {
     print('❌ Ads initialization error: $e');
+  } finally {
+    EasyAds.instance.completeInitializationWaiter();
   }
 }
 

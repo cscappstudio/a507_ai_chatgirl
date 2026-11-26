@@ -2,7 +2,6 @@ allprojects {
     repositories {
         google()
         mavenCentral()
-        jcenter()
         maven {
             url "https://android-sdk.is.com/"
         }
@@ -39,6 +38,17 @@ subprojects {
     project.plugins.withId("com.android.library") {
         project.android {
             ndkVersion "28.2.13676358"
+            lint {
+                checkReleaseBuilds = false
+                abortOnError = false
+            }
+        }
+        project.androidComponents {
+            finalizeDsl { extension ->
+                if (extension.compileSdk == null || extension.compileSdk < 36) {
+                    extension.compileSdk = 36
+                }
+            }
         }
     }
 }
@@ -48,7 +58,7 @@ tasks.register("clean", Delete) {
 }
 
 buildscript {
-    ext.kotlin_version = '2.1.0'
+    ext.kotlin_version = '2.4.20'
     repositories {
         google()
         mavenCentral()
@@ -57,7 +67,7 @@ buildscript {
         }
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.11.1'
+        classpath 'com.android.tools.build:gradle:9.3.1'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
     }
 }

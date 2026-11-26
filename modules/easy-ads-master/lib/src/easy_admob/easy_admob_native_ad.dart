@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../easy_ad_base.dart';
+import '../easy_ads.dart';
 import '../enums/ad_network.dart';
 import '../enums/ad_unit_type.dart';
 import '../utils/easy_loading_ad.dart';
@@ -26,6 +27,7 @@ class EasyAdmobNativeAd extends EasyAdBase {
   bool _isAdLoaded = false;
   bool _isAdLoading = false;
   bool _isAdLoadedFailed = false;
+  bool _isDisposed = false;
 
   @override
   AdUnitType get adUnitType => AdUnitType.native;
@@ -35,7 +37,9 @@ class EasyAdmobNativeAd extends EasyAdBase {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _isAdLoaded = false;
+    _isAdLoading = false;
     _isAdLoadedFailed = false;
     _nativeAd?.dispose();
     _nativeAd = null;
@@ -49,7 +53,22 @@ class EasyAdmobNativeAd extends EasyAdBase {
 
   @override
   Future<void> load() async {
-    if (_isAdLoaded) {
+    if (_isAdLoaded || _isDisposed) {
+      return;
+    }
+    _isAdLoading = true;
+
+    final ready = await EasyAds.instance.waitForInitialized();
+    if (_isDisposed) {
+      _isAdLoading = false;
+      return;
+    }
+    if (!ready) {
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      onAdFailedToLoad?.call(
+          adNetwork, adUnitType, null, 'MobileAds SDK not initialized');
       return;
     }
 
@@ -98,8 +117,16 @@ class EasyAdmobNativeAd extends EasyAdBase {
         },
       ),
     );
-    _nativeAd?.load();
-    _isAdLoading = true;
+    try {
+      await _nativeAd?.load();
+    } catch (e) {
+      _nativeAd?.dispose();
+      _nativeAd = null;
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      onAdFailedToLoad?.call(adNetwork, adUnitType, null, e.toString());
+    }
   }
 
   @override

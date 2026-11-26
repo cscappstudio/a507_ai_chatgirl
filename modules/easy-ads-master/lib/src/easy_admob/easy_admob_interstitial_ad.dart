@@ -1,6 +1,7 @@
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../easy_ad_base.dart' show EasyAdBase;
+import '../easy_ads.dart';
 import '../enums/ad_network.dart';
 import '../enums/ad_unit_type.dart';
 
@@ -19,6 +20,7 @@ class EasyAdmobInterstitialAd extends EasyAdBase {
   bool _isAdLoaded = false;
   bool _isAdLoading = false;
   bool _isAdLoadedFailed = false;
+  bool _isDisposed = false;
 
   @override
   AdNetwork get adNetwork => AdNetwork.admob;
@@ -37,6 +39,7 @@ class EasyAdmobInterstitialAd extends EasyAdBase {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _isAdLoaded = false;
     _isAdLoading = false;
     _isAdLoadedFailed = false;
@@ -46,39 +49,62 @@ class EasyAdmobInterstitialAd extends EasyAdBase {
 
   @override
   Future<void> load() async {
-    if (_isAdLoaded) return;
+    if (_isAdLoaded || _isDisposed) return;
     _isAdLoading = true;
-    await InterstitialAd.load(
-        adUnitId: adUnitId,
-        request: _adRequest,
-        adLoadCallback: InterstitialAdLoadCallback(
-          onAdLoaded: (InterstitialAd ad) {
-            _interstitialAd = ad;
-            _interstitialAd?.onPaidEvent =
-                (ad, valueMicros, precision, currencyCode) {
-              onPaidEvent?.call(
-                adNetwork,
-                adUnitType,
-                ad,
-                valueMicros,
-                precision,
-                currencyCode,
-              );
-            };
-            _isAdLoaded = true;
-            _isAdLoading = false;
-            _isAdLoadedFailed = false;
-            onAdLoaded?.call(adNetwork, adUnitType, ad);
-          },
-          onAdFailedToLoad: (LoadAdError error) {
-            _interstitialAd = null;
-            _isAdLoaded = false;
-            _isAdLoading = false;
-            _isAdLoadedFailed = true;
-            onAdFailedToLoad?.call(
-                adNetwork, adUnitType, error, error.toString());
-          },
-        ));
+
+    final ready = await EasyAds.instance.waitForInitialized();
+    if (_isDisposed) {
+      _isAdLoading = false;
+      return;
+    }
+    if (!ready) {
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      onAdFailedToLoad?.call(
+          adNetwork, adUnitType, null, 'MobileAds SDK not initialized');
+      return;
+    }
+
+    try {
+      await InterstitialAd.load(
+          adUnitId: adUnitId,
+          request: _adRequest,
+          adLoadCallback: InterstitialAdLoadCallback(
+            onAdLoaded: (InterstitialAd ad) {
+              _interstitialAd = ad;
+              _interstitialAd?.onPaidEvent =
+                  (ad, valueMicros, precision, currencyCode) {
+                onPaidEvent?.call(
+                  adNetwork,
+                  adUnitType,
+                  ad,
+                  valueMicros,
+                  precision,
+                  currencyCode,
+                );
+              };
+              _isAdLoaded = true;
+              _isAdLoading = false;
+              _isAdLoadedFailed = false;
+              onAdLoaded?.call(adNetwork, adUnitType, ad);
+            },
+            onAdFailedToLoad: (LoadAdError error) {
+              _interstitialAd = null;
+              _isAdLoaded = false;
+              _isAdLoading = false;
+              _isAdLoadedFailed = true;
+              onAdFailedToLoad?.call(
+                  adNetwork, adUnitType, error, error.toString());
+            },
+          ));
+    } catch (e) {
+      _interstitialAd = null;
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      onAdFailedToLoad?.call(adNetwork, adUnitType, null, e.toString());
+    }
   }
 
   @override

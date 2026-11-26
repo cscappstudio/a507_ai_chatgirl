@@ -4,6 +4,7 @@ import 'package:cscmobi_app/core/utils/app_util.dart';
 import 'package:easy_ads_flutter/helper/adjust_helper.dart';
 import 'package:cscmobi_app/helper/firebase_helper.dart';
 import 'package:cscmobi_app/utils/app_setting.dart';
+import 'package:easy_ads_flutter/easy_ads_flutter.dart';
 import 'package:get/get.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
@@ -111,7 +112,17 @@ class HomeInlineAdPreloadStore {
     );
 
     try {
-      NativeAd(
+      final ready = await EasyAds.instance.waitForInitialized();
+      if (!ready) {
+        _failedSlots.add(slotIndex);
+        _loadingBySlot.remove(slotIndex);
+        if (!completer.isCompleted) {
+          completer.complete(null);
+        }
+        return null;
+      }
+
+      await NativeAd(
         adUnitId: config.resolvedAdUnitId,
         request: const AdRequest(),
         factoryId: config.factoryId,

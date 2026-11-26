@@ -1,4 +1,5 @@
 import '../easy_ad_base.dart';
+import '../easy_ads.dart';
 import '../enums/ad_network.dart';
 import '../enums/ad_unit_type.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ class EasyAdmobBannerAd extends EasyAdBase {
   bool _isAdLoaded = false;
   bool _isAdLoading = false;
   bool _isAdLoadedFailed = false;
+  bool _isDisposed = false;
 
   @override
   AdUnitType get adUnitType => AdUnitType.banner;
@@ -32,6 +34,7 @@ class EasyAdmobBannerAd extends EasyAdBase {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _isAdLoaded = false;
     _isAdLoading = false;
     _isAdLoadedFailed = false;
@@ -53,7 +56,23 @@ class EasyAdmobBannerAd extends EasyAdBase {
     EasyAdCallback? onAdLoaded,
     EasyAdFailedCallback? onAdFailedToLoad,
   }) async {
-    if (_isAdLoaded) return;
+    if (_isAdLoaded || _isDisposed) return;
+    _isAdLoading = true;
+
+    final ready = await EasyAds.instance.waitForInitialized();
+    if (_isDisposed) {
+      _isAdLoading = false;
+      return;
+    }
+    if (!ready) {
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      const errMsg = 'MobileAds SDK not initialized';
+      this.onAdFailedToLoad?.call(adNetwork, adUnitType, null, errMsg);
+      onAdFailedToLoad?.call(adNetwork, adUnitType, null, errMsg);
+      return;
+    }
 
     _bannerAd = BannerAd(
       size: adSize,
@@ -102,8 +121,17 @@ class EasyAdmobBannerAd extends EasyAdBase {
       ),
       request: _adRequest,
     );
-    _isAdLoading = true;
-    _bannerAd?.load();
+    try {
+      await _bannerAd?.load();
+    } catch (e) {
+      _bannerAd?.dispose();
+      _bannerAd = null;
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      this.onAdFailedToLoad?.call(adNetwork, adUnitType, null, e.toString());
+      onAdFailedToLoad?.call(adNetwork, adUnitType, null, e.toString());
+    }
   }
 
   @override

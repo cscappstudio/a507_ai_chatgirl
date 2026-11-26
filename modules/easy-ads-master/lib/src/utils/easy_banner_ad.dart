@@ -43,15 +43,24 @@ class _EasyBannerAdState extends State<EasyBannerAd> {
   }
 
   AdSize? adSize;
+  bool _isInitializing = false;
   Future<void> _initAd() async {
     if (EasyAds.instance.isPremiumUser) return;
-    if (adSize != null) {
+    if (adSize != null || _isInitializing) {
       return;
     }
+    _isInitializing = true;
+    final currentWidth = MediaQuery.of(context).size.width.round();
+
+    final ready = await EasyAds.instance.waitForInitialized();
+    if (!mounted || !ready || EasyAds.instance.isPremiumUser) {
+      _isInitializing = false;
+      return;
+    }
+
     if (widget.adSize != null) {
       adSize = widget.adSize!;
     } else {
-      final currentWidth = MediaQuery.of(context).size.width.round();
       if (currentWidth > 0) {
         adSize = await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(currentWidth) ??
             EasyAds.instance.adSize ??
@@ -60,6 +69,7 @@ class _EasyBannerAdState extends State<EasyBannerAd> {
         adSize = EasyAds.instance.adSize ?? AdSize.banner;
       }
     }
+    if (!mounted) return;
     _bannerAd = EasyAds.instance.createBanner(
       adNetwork: widget.adNetwork,
       adSize: adSize,
@@ -97,6 +107,7 @@ class _EasyBannerAdState extends State<EasyBannerAd> {
   }
 
   void _reloadAd() {
+    if (!mounted || !EasyAds.instance.isInitialized) return;
     if (EasyAds.instance.isPremiumUser) {
       _reloadTimer?.cancel();
       _bannerAd?.dispose();

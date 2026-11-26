@@ -11,7 +11,7 @@ class Constants {
 
   static String adjustToken = '7co8mn3avq0w';
   static String adjustEventTokenIAP = 'ioxl4m';
-  static String GSMAccessToken = "";
+  static String GSMAccessToken = "6af3de17807b3ec1f3e5c0e2";
 
 
 

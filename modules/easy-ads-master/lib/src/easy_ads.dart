@@ -269,6 +269,41 @@ class EasyAds {
   AdSize? adSize;
   bool _initialized = false;
   bool get isInitialized => _initialized;
+  Completer<void>? _initCompleter;
+  bool _pendingOnSplashScreen = true;
+  bool _pendingAllowAppOpenAd = false;
+
+  /// Waits until [initialize] completes (or [completeInitializationWaiter] is called).
+  /// Returns `true` if MobileAds SDK initialization completed successfully.
+  Future<bool> waitForInitialized({
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    if (_initialized) return true;
+    final completer = _initCompleter ??= Completer<void>();
+    if (!completer.isCompleted) {
+      await completer.future.timeout(timeout, onTimeout: () {});
+    }
+    return _initialized;
+  }
+
+  /// Marks any pending [waitForInitialized] waiters as finished when initialization
+  /// fails or aborts before reaching [initialize].
+  void completeInitializationWaiter() {
+    final completer = _initCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
+  void setOnSplashScreen(bool value) {
+    _pendingOnSplashScreen = value;
+    appLifecycleReactor?.setOnSplashScreen(value);
+  }
+
+  void setAllowAppOpenAd(bool value) {
+    _pendingAllowAppOpenAd = value;
+    appLifecycleReactor?.setAllowAppOpenAd(value);
+  }
 
   /// Initializes the Google Mobile Ads SDK.
   ///
@@ -293,41 +328,54 @@ class EasyAds {
       if (loadingMessage != null && loadingMessage.isNotEmpty) {
         _defaultLoadingMessage = loadingMessage;
       }
+      completeInitializationWaiter();
       return;
     }
-    // Initialize SharedPreferences if not already initialized
-    _sharedPreferences ??= await SharedPreferences.getInstance();
-    if (enableLogger) _logger.enable(enableLogger);
-    adIdManager = manager;
-    if (adMobAdRequest != null) {
-      _adRequest = adMobAdRequest;
-    }
-
-    if (manager.admobAdIds?.appId != null) {
-      final response = await MobileAds.instance.initialize();
-      final status = response.adapterStatuses.values.firstOrNull?.state;
-      if (admobConfiguration != null) {
-        await MobileAds.instance.updateRequestConfiguration(admobConfiguration);
+    _initCompleter ??= Completer<void>();
+    try {
+      // Initialize SharedPreferences if not already initialized
+      _sharedPreferences ??= await SharedPreferences.getInstance();
+      if (enableLogger) _logger.enable(enableLogger);
+      adIdManager = manager;
+      if (adMobAdRequest != null) {
+        _adRequest = adMobAdRequest;
       }
 
-      _eventController.fireNetworkInitializedEvent(
-          AdNetwork.admob, status == AdapterInitializationState.ready);
-      if (navigatorKey != null) {
-        appLifecycleReactor = AppLifecycleReactor(navigatorKey: navigatorKey);
-        appLifecycleReactor!.listenToAppStateChanges();
+      _loadingSplashWidget = loadingSplash;
+      if (loadingMessage != null && loadingMessage.isNotEmpty) {
+        _defaultLoadingMessage = loadingMessage;
       }
 
-      if (navigatorKey?.currentContext != null) {
-        adSize = await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
-            MediaQuery.of(navigatorKey!.currentContext!).size.width.round());
-      }
-    }
+      if (manager.admobAdIds?.appId != null) {
+        final response = await MobileAds.instance.initialize();
+        final status = response.adapterStatuses.values.firstOrNull?.state;
+        if (admobConfiguration != null) {
+          await MobileAds.instance.updateRequestConfiguration(admobConfiguration);
+        }
 
-    _loadingSplashWidget = loadingSplash;
-    if (loadingMessage != null && loadingMessage.isNotEmpty) {
-      _defaultLoadingMessage = loadingMessage;
+        if (navigatorKey != null) {
+          appLifecycleReactor = AppLifecycleReactor(navigatorKey: navigatorKey);
+          appLifecycleReactor!.setOnSplashScreen(_pendingOnSplashScreen);
+          appLifecycleReactor!.setAllowAppOpenAd(_pendingAllowAppOpenAd);
+          appLifecycleReactor!.listenToAppStateChanges();
+        }
+
+        if (navigatorKey?.currentContext != null) {
+          adSize = await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+              MediaQuery.of(navigatorKey!.currentContext!).size.width.round());
+        }
+
+        _initialized = true;
+        completeInitializationWaiter();
+        _eventController.fireNetworkInitializedEvent(
+            AdNetwork.admob, status == AdapterInitializationState.ready);
+      } else {
+        _initialized = true;
+        completeInitializationWaiter();
+      }
+    } finally {
+      completeInitializationWaiter();
     }
-    _initialized = true;
   }
 
   /// Initializes App Tracking Transparency (iOS ATT) and Google UMP GDPR Consent Form.

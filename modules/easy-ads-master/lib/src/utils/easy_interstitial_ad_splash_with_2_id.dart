@@ -81,8 +81,8 @@ class _EasyInterstitialAdSplashWith2IdState
     // Initialize ad IDs in priority order
     _adIds.addAll([widget.adIdHigh, widget.adIdAll]);
 
-    // Safety timeout: max 10 seconds waiting for splash inter ad
-    _timeoutTimer = Timer(const Duration(seconds: 10), () {
+    // Safety timeout: max 45 seconds waiting for splash inter ad
+    _timeoutTimer = Timer(const Duration(seconds: 45), () {
       if (!_adShown && mounted) {
         _dismissAndFail();
       }
@@ -103,6 +103,7 @@ class _EasyInterstitialAdSplashWith2IdState
           case AdEventType.adShowed:
             _adShown = true;
             _isLoading = false;
+            _timeoutTimer?.cancel();
             widget.onShowed?.call();
             break;
           case AdEventType.onAdImpression:
@@ -126,6 +127,14 @@ class _EasyInterstitialAdSplashWith2IdState
   }
 
   Future<void> _loadAdsSequentially() async {
+    final ready = await EasyAds.instance.waitForInitialized();
+    if (!ready || !mounted || _adShown || _isDisposed) {
+      if (mounted && !_adShown && !_isDisposed) {
+        _dismissAndFail();
+      }
+      return;
+    }
+
     for (int i = 0; i < _adIds.length; i++) {
       if (!mounted || _adShown || _isDisposed) break;
 
@@ -138,12 +147,20 @@ class _EasyInterstitialAdSplashWith2IdState
         immersiveModeEnabled: true,
       );
 
+      if (_currentAd == null) {
+        if (i == _adIds.length - 1) {
+          _onAllAdsFailed();
+          break;
+        }
+        continue;
+      }
+
       // Load the current ad
       _currentLoadFailed = false;
       _currentLoadSucceeded = false;
       _showInitiated = false;
       _adFailedToShow = false;
-      _currentAd?.load();
+      unawaited(_currentAd?.load());
 
       // Wait for ad to load or fail
       await _waitForAdResult();
@@ -167,7 +184,7 @@ class _EasyInterstitialAdSplashWith2IdState
 
   Future<void> _waitForAdResult() async {
     int attempts = 0;
-    const int maxAttempts = 160; // 8 seconds max per ad attempt (50ms * 160)
+    const int maxAttempts = 400; // 20 seconds max per ad attempt (50ms * 400)
 
     while (attempts < maxAttempts && mounted && !_adShown && !_isDisposed) {
       await Future.delayed(const Duration(milliseconds: 50));

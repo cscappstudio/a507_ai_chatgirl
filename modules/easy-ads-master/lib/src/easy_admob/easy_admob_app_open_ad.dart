@@ -14,6 +14,7 @@ class EasyAdmobAppOpenAd extends EasyAdBase {
   bool _isAdLoaded = false;
   bool _isAdLoading = false;
   bool _isAdLoadedFailed = false;
+  bool _isDisposed = false;
   DateTime? _loadTime;
 
   @override
@@ -33,6 +34,7 @@ class EasyAdmobAppOpenAd extends EasyAdBase {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _appOpenAd?.dispose();
     _appOpenAd = null;
     _isAdLoadedFailed = false;
@@ -42,50 +44,80 @@ class EasyAdmobAppOpenAd extends EasyAdBase {
 
   @override
   Future<void> load() async {
+    if (_isDisposed) return;
+
     // Check if ad is expired (App Open Ads expire after 4 hours)
     if (_loadTime != null &&
         DateTime.now().difference(_loadTime!).inHours >= 4) {
-      dispose();
+      _appOpenAd?.dispose();
+      _appOpenAd = null;
+      _isAdLoadedFailed = false;
+      _isAdLoaded = false;
+      _isAdLoading = false;
     }
 
     if (isAdLoaded) {
       return;
     }
     _isAdLoading = true;
+
+    final ready = await EasyAds.instance.waitForInitialized();
+    if (_isDisposed) {
+      _isAdLoading = false;
+      return;
+    }
+    if (!ready) {
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      onAdFailedToLoad?.call(
+          adNetwork, adUnitType, null, 'MobileAds SDK not initialized');
+      return;
+    }
+
     _loadTime = DateTime.now(); // Track load time
 
-    return AppOpenAd.load(
-      adUnitId: adUnitId,
-      request: _adRequest,
-      adLoadCallback: AppOpenAdLoadCallback(
-        onAdLoaded: (AppOpenAd ad) {
-          _appOpenAd = ad;
-          _appOpenAd?.onPaidEvent = (ad, valueMicros, precision, currencyCode) {
-            onPaidEvent?.call(
-              adNetwork,
-              adUnitType,
-              ad,
-              valueMicros,
-              precision,
-              currencyCode,
-            );
-          };
-          _isAdLoaded = true;
-          _isAdLoading = false;
-          _isAdLoadedFailed = false;
-          onAdLoaded?.call(adNetwork, adUnitType, ad);
-        },
-        onAdFailedToLoad: (LoadAdError error) {
-          _appOpenAd = null;
-          _isAdLoaded = false;
-          _isAdLoading = false;
-          _isAdLoadedFailed = true;
-          _loadTime = null;
-          onAdFailedToLoad?.call(
-              adNetwork, adUnitType, error, error.toString());
-        },
-      ),
-    );
+    try {
+      await AppOpenAd.load(
+        adUnitId: adUnitId,
+        request: _adRequest,
+        adLoadCallback: AppOpenAdLoadCallback(
+          onAdLoaded: (AppOpenAd ad) {
+            _appOpenAd = ad;
+            _appOpenAd?.onPaidEvent = (ad, valueMicros, precision, currencyCode) {
+              onPaidEvent?.call(
+                adNetwork,
+                adUnitType,
+                ad,
+                valueMicros,
+                precision,
+                currencyCode,
+              );
+            };
+            _isAdLoaded = true;
+            _isAdLoading = false;
+            _isAdLoadedFailed = false;
+            onAdLoaded?.call(adNetwork, adUnitType, ad);
+          },
+          onAdFailedToLoad: (LoadAdError error) {
+            _appOpenAd = null;
+            _isAdLoaded = false;
+            _isAdLoading = false;
+            _isAdLoadedFailed = true;
+            _loadTime = null;
+            onAdFailedToLoad?.call(
+                adNetwork, adUnitType, error, error.toString());
+          },
+        ),
+      );
+    } catch (e) {
+      _appOpenAd = null;
+      _isAdLoaded = false;
+      _isAdLoading = false;
+      _isAdLoadedFailed = true;
+      _loadTime = null;
+      onAdFailedToLoad?.call(adNetwork, adUnitType, null, e.toString());
+    }
   }
 
   @override

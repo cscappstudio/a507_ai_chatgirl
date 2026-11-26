@@ -7,7 +7,18 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import '../core/values/constants.dart';
 
 class FirebaseRemoteConfigService {
-  static FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig.instance;
+  static bool _isInitialized = false;
+
+  static FirebaseRemoteConfig get remoteConfig => FirebaseRemoteConfig.instance;
+
+  static FirebaseRemoteConfig? get _safeRemoteConfig {
+    try {
+      return FirebaseRemoteConfig.instance;
+    } catch (e) {
+      debugPrint('FirebaseRemoteConfig unavailable: $e');
+      return null;
+    }
+  }
 
   static final String android_app_version = "android_app_version";
   static final String resume_ad = "resume_ad";
@@ -132,29 +143,68 @@ class FirebaseRemoteConfigService {
 
   static Future<void> initFirebaseRemoteConfig() async {
     try {
-      await remoteConfig.setConfigSettings(
+      final rc = _safeRemoteConfig;
+      if (rc == null) return;
+      await rc.ensureInitialized();
+      await rc.setConfigSettings(
         RemoteConfigSettings(
           fetchTimeout: const Duration(seconds: 10),
           minimumFetchInterval: kDebugMode ? Duration.zero : const Duration(hours: 1),
         ),
       );
-      await remoteConfig.setDefaults(_defaultValues);
+      await rc.setDefaults(_defaultValues);
+      _isInitialized = true;
       // Fetch and activate latest server values in background without blocking cold start / runApp()
       unawaited(
-        remoteConfig.fetchAndActivate().timeout(
+        rc
+            .fetchAndActivate()
+            .timeout(
               const Duration(seconds: 10),
               onTimeout: () => false,
-            ),
+            )
+            .catchError((Object e, StackTrace st) {
+          debugPrint('FirebaseRemoteConfig fetchAndActivate error: $e');
+          return false;
+        }),
       );
-    } catch (e) {}
+    } catch (e) {
+      debugPrint('FirebaseRemoteConfig init error: $e');
+    }
+  }
+
+  static String _defaultString(String key) {
+    final value = _defaultValues[key];
+    return value is String ? value : '';
+  }
+
+  static bool _defaultBool(String key) {
+    final value = _defaultValues[key];
+    return value is bool ? value : false;
+  }
+
+  static int _defaultInt(String key) {
+    final value = _defaultValues[key];
+    return value is int ? value : 0;
   }
 
   static String getStringConfigByKey(String key) {
-    return remoteConfig.getString(key);
+    if (!_isInitialized) return _defaultString(key);
+    try {
+      return FirebaseRemoteConfig.instance.getString(key);
+    } catch (e) {
+      debugPrint('getStringConfigByKey($key) error: $e');
+      return _defaultString(key);
+    }
   }
 
   static bool getBoolConfigByKey(String key) {
-    return remoteConfig.getBool(key);
+    if (!_isInitialized) return _defaultBool(key);
+    try {
+      return FirebaseRemoteConfig.instance.getBool(key);
+    } catch (e) {
+      debugPrint('getBoolConfigByKey($key) error: $e');
+      return _defaultBool(key);
+    }
   }
 
   static bool get isNativeFullSplashHighEnabled =>
@@ -166,22 +216,28 @@ class FirebaseRemoteConfigService {
       getBoolConfigByKey(native_full_splash);
 
   static int getIntConfigByKey(String key) {
-    return remoteConfig.getInt(key);
+    if (!_isInitialized) return _defaultInt(key);
+    try {
+      return FirebaseRemoteConfig.instance.getInt(key);
+    } catch (e) {
+      debugPrint('getIntConfigByKey($key) error: $e');
+      return _defaultInt(key);
+    }
   }
 
   String getAppVersionConfig() {
     if (Platform.isIOS) {
-      return remoteConfig.getString(Constants.KeyAppConfigIOS);
+      return getStringConfigByKey(Constants.KeyAppConfigIOS);
     } else {
-      return remoteConfig.getString(Constants.KeyAppConfigAndroid);
+      return getStringConfigByKey(Constants.KeyAppConfigAndroid);
     }
   }
 
   String getAdsConfig() {
     if (Platform.isIOS) {
-      return remoteConfig.getString(Constants.KeyAppAdsIOS);
+      return getStringConfigByKey(Constants.KeyAppAdsIOS);
     } else {
-      return remoteConfig.getString(Constants.KeyAppAdsAndroid);
+      return getStringConfigByKey(Constants.KeyAppAdsAndroid);
     }
   }
 
